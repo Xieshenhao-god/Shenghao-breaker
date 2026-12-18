@@ -17,3 +17,6 @@ Desktop.ini
 # 备份文件
 *.bak
 *.bak.*
+
+# 成品 exe 走 Releases 发布，不入 git（避免大文件撑爆仓库）
+*.exe
