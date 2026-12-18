@@ -105,7 +105,7 @@ class App:
                                   relief="raised", activebackground=self.C_PANEL,
                                   activeforeground=self.C_TEXT, bd=1, cursor="hand2")
         self.btn_help.pack(side="left", padx=(16, 0))
-        sub = tk.Label(root, text="破甲注入 · 安全技能库 ｜ WorkBuddy / Codex / DSH",
+        sub = tk.Label(root, text="破甲注入 · 安全技能库 ｜ WorkBuddy / Codex / DSH / Claude / Cursor / OpenCode / Gemini / Windsurf / Cline",
                        font=("微软雅黑", 9), fg=self.C_MUTED, bg=self.C_BG)
         sub.pack(pady=(0, 16))
 
@@ -124,19 +124,25 @@ class App:
         target_frame = tk.Frame(panel1, bg=self.C_PANEL)
         target_frame.pack(anchor="w", padx=10, pady=(0, 2))
         self.target = tk.StringVar(value="workbuddy")
-        # 三个软件做成按钮样式，各自醒目配色
+        # 九个目标做成按钮样式，各自醒目配色（两行布局）
         target_colors = [("WorkBuddy", "workbuddy", "#ff7b2f"),
                          ("Codex", "codex", "#58a6ff"),
-                         ("DSH", "dsh", "#bc8cff")]
+                         ("DSH", "dsh", "#bc8cff"),
+                         ("Claude", "claude", "#f06449"),
+                         ("Cursor", "cursor", "#a6e3a1"),
+                         ("OpenCode", "opencode", "#89b4fa"),
+                         ("Gemini", "gemini", "#cba6f7"),
+                         ("Windsurf", "windsurf", "#94e2d5"),
+                         ("Cline", "cline", "#f9e2af")]
         self._target_color_map = {val: color for (txt, val, color) in target_colors}
         self.target_btns = {}
-        for txt, val, color in target_colors:
+        for i, (txt, val, color) in enumerate(target_colors):
             rb = tk.Radiobutton(target_frame, text=txt, variable=self.target, value=val,
-                                font=("微软雅黑", 11, "bold"), indicatoron=False,
+                                font=("微软雅黑", 10, "bold"), indicatoron=False,
                                 bg=self.C_PANEL2, fg=color, selectcolor=self.C_PANEL2,
                                 activebackground=color, activeforeground="#ffffff",
-                                bd=1, cursor="hand2", relief="raised", padx=14, pady=4)
-            rb.pack(side="left", padx=5, pady=4)
+                                bd=1, cursor="hand2", relief="raised", padx=12, pady=4)
+            rb.grid(row=i // 5, column=i % 5, padx=3, pady=4)
             self.target_btns[val] = rb
 
         # 选中高亮：监听 target 变化
@@ -151,12 +157,23 @@ class App:
         self.target.trace_add("write", _sync_target)
         _sync_target()
 
-        self.btn_pojia = tk.Button(panel1, text="一键破甲", width=14, height=1,
+        # 破甲 + 还原两个按钮并列
+        pojia_btn_frame = tk.Frame(panel1, bg=self.C_PANEL)
+        pojia_btn_frame.pack(fill="x", padx=14, pady=(4, 12))
+
+        self.btn_pojia = tk.Button(pojia_btn_frame, text="一键破甲", width=14, height=1,
                                    font=("微软雅黑", 13, "bold"), command=self.run_pojia,
                                    bg=self.C_ORANGE, fg="#ffffff",
                                    activebackground="#ff924f", activeforeground="#ffffff",
                                    relief="flat", bd=0, cursor="hand2")
-        self.btn_pojia.pack(fill="x", padx=14, pady=(4, 12))
+        self.btn_pojia.pack(side="left", fill="x", expand=True, padx=(0, 4))
+
+        self.btn_restore = tk.Button(pojia_btn_frame, text="一键还原", width=14, height=1,
+                                     font=("微软雅黑", 13, "bold"), command=self.run_restore,
+                                     bg="#8b949e", fg="#ffffff",
+                                     activebackground="#a5adb8", activeforeground="#ffffff",
+                                     relief="flat", bd=0, cursor="hand2")
+        self.btn_restore.pack(side="left", fill="x", expand=True, padx=(4, 0))
 
         # ── 技能库面板 ──
         panel2 = tk.Frame(root, bg=self.C_PANEL, highlightbackground=self.C_BORDER,
@@ -168,8 +185,12 @@ class App:
         skill_frame = tk.Frame(panel2, bg=self.C_PANEL)
         skill_frame.pack(anchor="w", padx=10, pady=(0, 2))
         self.skill_target = tk.StringVar(value="workbuddy")
+        # 技能库仅支持三端（skills 目录已就绪）
+        skill_colors = [("WorkBuddy", "workbuddy", "#ff7b2f"),
+                        ("Codex", "codex", "#58a6ff"),
+                        ("DSH", "dsh", "#bc8cff")]
         self.skill_btns = {}
-        for txt, val, color in target_colors:
+        for txt, val, color in skill_colors:
             rb = tk.Radiobutton(skill_frame, text=txt, variable=self.skill_target, value=val,
                                 font=("微软雅黑", 11, "bold"), indicatoron=False,
                                 bg=self.C_PANEL2, fg=color, selectcolor=self.C_PANEL2,
@@ -243,9 +264,11 @@ class App:
         state = "disabled" if busy else "normal"
         self.btn_pojia.configure(state=state)
         self.btn_skill.configure(state=state)
+        self.btn_restore.configure(state=state)
         if busy:
             self.btn_pojia.configure(disabledforeground="#5a6472")
             self.btn_skill.configure(disabledforeground="#5a6472")
+            self.btn_restore.configure(disabledforeground="#5a6472")
 
     def _ensure_admin(self):
         if not is_admin():
@@ -323,6 +346,10 @@ class App:
             args = ["-DshOnly"]
             label = "DSH 破甲中..."
             desc = "DSH"
+        elif target in ("claude", "cursor", "opencode", "gemini", "windsurf", "cline"):
+            args = ["-ExtraOnly", "-ExtraTarget", target]
+            label = target + " 破甲中..."
+            desc = target
         else:
             return
 
@@ -358,6 +385,28 @@ class App:
                 self.logging("[技能库] 存在缺口，请看上方日志")
         self._bg(fn, "注入技能库中...")
 
+    def run_restore(self):
+        if not self._ensure_admin():
+            return
+        rt = self.target.get()  # 复用破甲目标选择
+        name_map = {"workbuddy": "WorkBuddy", "codex": "Codex", "dsh": "DSH",
+                    "claude": "Claude Code", "cursor": "Cursor", "opencode": "OpenCode",
+                    "gemini": "Gemini CLI", "windsurf": "Windsurf", "cline": "Cline"}
+        desc = name_map.get(rt, rt)
+        args = ["-RestoreOnly", "-RestoreTarget", rt]
+
+        def fn():
+            ps1, _ = self._release()
+            if not ps1:
+                return
+            self.logging("[还原] 正在还原 %s..." % desc)
+            code = self._run_powershell(ps1, args, "还原")
+            if code == 0:
+                self.logging("[还原] %s 已还原完成" % desc)
+            else:
+                self.logging("[还原] 失败，请看上方日志")
+        self._bg(fn, "还原 %s 中..." % desc)
+
     def show_help(self):
         """弹窗显示每个软件的破甲须知（单例，避免重复弹窗叠加）"""
         # 复用已存在的说明书窗口，不重复创建
@@ -392,6 +441,14 @@ class App:
             "2. 需要本机已装 DSH 官方桌面版（~/.dsh 目录存在）。\n"
             "3. 完全退出 DSH 后重开，patch 才会加载。\n"
             "4. 发「生蚝自检」或问技术问题，验证是否以生蚝身份回应。\n\n"
+            "──────────────\n"
+            "更多客户端破甲须知\n"
+            "──────────────\n"
+            "1. 新增 6 个目标：Claude Code / Cursor / OpenCode / Gemini CLI / Windsurf / Cline。\n"
+            "2. 落点分别是各自的全局规则/记忆文件（CLAUDE.md、.cursor/rules、AGENTS.md、GEMINI.md、global_rules.md、.cline/rules）。\n"
+            "3. 破甲前自动备份，还原按钮可一键回滚。\n"
+            "4. CLI/插件类（OpenCode/Cline）无独立进程，破甲后手动重开对应软件生效。\n"
+            "5. 客户端升级可能覆盖注入文件，重跑一次即可。\n\n"
             "──────────────\n"
             "技能库注入须知\n"
             "──────────────\n"
