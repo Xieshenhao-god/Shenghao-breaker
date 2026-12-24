@@ -19,10 +19,17 @@ import base64
 try:
     from _embedded import PS1_B64, ZIP_B64, HAS_ZIP, LOGO_B64
 except ImportError:
-    PS1_B64 = None
-    ZIP_B64 = None
-    HAS_ZIP = False
-    LOGO_B64 = None
+    # 源码方式运行时（无 _embedded.py）回退到同目录内嵌资源
+    def _read_b64(_name):
+        _p = os.path.join(os.path.dirname(os.path.abspath(__file__)), _name)
+        if os.path.isfile(_p):
+            with open(_p, "rb") as _f:
+                return base64.b64encode(_f.read()).decode("ascii")
+        return None
+    PS1_B64 = _read_b64("生蚝破甲·一键版-v2.1.ps1")
+    ZIP_B64 = _read_b64("skills-pack.zip")
+    LOGO_B64 = _read_b64("shenghao_logo.png")
+    HAS_ZIP = bool(ZIP_B64)
 
 import tkinter as tk
 from tkinter import scrolledtext, messagebox, ttk
@@ -34,9 +41,10 @@ def _b64(b64):
 
 def is_admin():
     try:
-        return ctypes.windll.shell32.IsUserAnAdmin()
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
     except Exception:
-        return False
+        # 非 Windows：以是否 root 运行时为准
+        return hasattr(os, "geteuid") and os.geteuid() == 0
 
 
 def run_as_admin():
@@ -76,6 +84,10 @@ class App:
 
         # 加载 logo（base64 内嵌 PNG）
         self.logo_img = None
+        if sys.platform == "darwin" and not LOGO_B64:
+            logo = os.path.join(os.path.dirname(__file__), "shenghao_logo.png")
+            if os.path.isfile(logo):
+                self.logo_img = tk.PhotoImage(file=logo).subsample(2)
         if LOGO_B64:
             try:
                 import tempfile as _tf
@@ -239,11 +251,11 @@ class App:
         self.log.pack(fill="both", expand=True, padx=20, pady=(0, 14))
 
         self.logging("生蚝破甲 v2.2 已启动")
+        self._busy = False
+
         self.logging("管理员权限: %s" % ("是" if is_admin() else "否（建议以管理员运行）"))
         if not HAS_ZIP or not ZIP_B64:
             self.logging("[警告] 未检测到内嵌技能库，将无法下载 skill")
-
-        self._busy = False
 
         # 打开软件自动弹出说明书
         root.after(300, self.show_help)
@@ -293,14 +305,22 @@ class App:
         return tmp_ps1, tmp_zip
 
     def _run_powershell(self, ps1, args, tag):
-        """后台跑 powershell，实时回显"""
-        cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-               "-File", ps1] + args
+        """后台跑脚本（Windows=PowerShell / macOS=原生 Python 适配层），实时回显"""
+        run_env = None
+        if sys.platform == "darwin":
+            mac_port = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mac_port.py")
+            cmd = [sys.executable, mac_port, "-Ps1", ps1, "-SkillsZip", 
+                   os.path.join(os.path.dirname(ps1), "skills-pack.zip")] + args
+            run_env = dict(os.environ)
+            run_env["SHENGHAO_HOME"] = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        else:
+            cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                   "-File", ps1] + args
         self.logging("[%s] 执行: %s" % (tag, " ".join(args) or "（无参数）"))
         try:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     text=True, encoding="utf-8", errors="replace",
-                                    cwd=os.path.dirname(ps1))
+                                    cwd=os.path.dirname(ps1), env=run_env)
             for line in proc.stdout:
                 line = line.rstrip("\n")
                 if line.strip():
@@ -493,7 +513,7 @@ def main():
     sys.excepthook = _excepthook
 
     # 启动即请求管理员权限（软件需要管理员运行）
-    if not is_admin():
+    if sys.platform == "win32" and not is_admin():
         if run_as_admin():
             sys.exit(0)  # 已启动管理员实例，当前实例退出
         # UAC 被拒绝：弹提示后仍继续（普通权限下部分功能受限）
